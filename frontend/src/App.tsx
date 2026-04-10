@@ -12,6 +12,7 @@ import OwnerDashboardPage from './pages/OwnerDashboardPage';
 import ChatPage from './pages/ChatPage';
 import NotificationsPage from './pages/NotificationsPage';
 import SquadPage from './pages/SquadPage';
+import ChatsPage from './pages/ChatsPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 function AppContent() {
@@ -43,6 +44,7 @@ function AppContent() {
           <Route path="/owner" element={<OwnerDashboardPage />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/chats" element={<ChatsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </AnimatePresence>

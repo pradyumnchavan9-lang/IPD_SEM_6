@@ -30,7 +30,7 @@ const NotificationsPage: React.FC = () => {
       const res = await bookingsApi.respondToInvite(inviteId, accept);
       setInvites(prev => prev.filter(i => i.invite_id !== inviteId));
       if (accept) {
-        navigate(`/squad/${res.data.booking_id}`);
+        navigate(`/squad/${res.data.booking_id}?joined=true`);
       }
     } catch (err: any) {
       alert(err.response?.data?.error || 'Failed to process invitation');

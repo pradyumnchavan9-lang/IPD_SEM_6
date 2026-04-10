@@ -78,6 +78,14 @@ class ChatService {
       this.trigger('user_joined', data);
     });
 
+    this.socket.on('MATCH_COMPLETED', (data: any) => {
+      this.trigger('MATCH_COMPLETED', data);
+    });
+
+    this.socket.on('ROOM_LOCKED', (data: any) => {
+      this.trigger('ROOM_LOCKED', data);
+    });
+
     this.socket.on('disconnect', () => {
       console.log('Chat Socket Disconnected');
     });

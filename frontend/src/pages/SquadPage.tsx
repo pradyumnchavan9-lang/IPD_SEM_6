@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   Users, 
   MessageSquare, 
@@ -12,13 +12,15 @@ import {
   UserPlus,
   Search,
   CheckCircle2,
-  ArrowRight
+  ArrowRight,
+  ExternalLink
 } from 'lucide-react';
-import { bookingsApi, matchmakingApi, pollsApi, paymentsApi, usersApi } from '../services/api';
+import { bookingsApi, matchmakingApi, usersApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { chatService } from '../services/chatService';
 import Button from '../components/ui/Button';
 import NeoCard from '../components/ui/NeoCard';
+import ReviewModal from '../components/ReviewModal';
 import { clsx } from 'clsx';
 
 // --- Sub-components ---
@@ -28,30 +30,27 @@ const AIPlayerCard: React.FC<{ player: any; onInvite: (id: string) => void; onMe
   <div className="bg-white neo-border p-4 mb-4 group transition-all hover:bg-neo-yellow/5">
     <div className="flex justify-between items-start mb-3">
       <div className="flex items-center gap-3">
-        <div className="w-12 h-12 bg-black neo-border flex items-center justify-center text-neo-yellow font-black text-xl">
+        <div className="w-12 h-12 bg-black neo-border flex-shrink-0 flex items-center justify-center text-neo-yellow font-black text-xl">
           {player.name?.[0] || 'U'}
         </div>
         <div>
-          <h4 className="font-black text-black uppercase tracking-tighter leading-none">{player.name}</h4>
-          <p className="text-[10px] font-black text-slate-400 mt-1 uppercase tracking-widest">{player.city || 'Local'}</p>
+          <h4 className="font-black text-black uppercase tracking-tighter leading-none whitespace-normal">
+            {player.name}
+          </h4>
         </div>
-      </div>
-      <div className="text-right">
-        <div className="text-xl font-black text-neo-yellow-dark [text-shadow:1px_1px_0px_#000]">
-          {player.confidence_score}%
-        </div>
-        <p className="text-[8px] font-black uppercase text-black">AI Match</p>
       </div>
     </div>
     
     <div className="grid grid-cols-2 gap-2 mb-4">
       <div className="bg-slate-50 p-2 neo-border border-slate-200">
         <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Skill Score</p>
-        <p className="font-black text-sm">{player.skill_score || 50}</p>
+        <p className="font-black text-sm">{player.skill_score || 0}</p>
       </div>
-      <div className="bg-slate-50 p-2 neo-border border-slate-200">
-        <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Match Quality</p>
-        <p className="font-black text-sm uppercase text-emerald-600">High</p>
+      <div className="bg-slate-50 p-2 neo-border border-neo-yellow/30 bg-neo-yellow/5">
+        <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Match Score</p>
+        <p className="font-black text-sm text-neo-yellow-dark [text-shadow:0.5px_0.5px_0px_#000]">
+          {player.confidence_score}%
+        </p>
       </div>
     </div>
 
@@ -80,141 +79,79 @@ const AIPlayerCard: React.FC<{ player: any; onInvite: (id: string) => void; onMe
   </div>
 );
 
-// 2. Poll Manager
-const PollSection: React.FC<{ bookingId: string; isCaptain: boolean }> = ({ bookingId, isCaptain }) => {
-  const [activePoll, setActivePoll] = useState<any>(null);
-  const [topic, setTopic] = useState('match_time');
-  const [options] = useState(['18:00', '19:00', '20:00']);
-  const [isClosing, setIsClosing] = useState(false);
+// 2. DQN Team Formation Manager
+const TeamFormation: React.FC<{ bookingId: string; isCaptain: boolean; participants: any[] }> = ({ bookingId, isCaptain, participants }) => {
+  const [formation, setFormation] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  useEffect(() => {
-    const handleMessage = (msg: any) => {
-      if (msg.message.startsWith('POLL:START|')) {
-        const parts = msg.message.split('|');
-        setActivePoll({ topic: parts[1], options: parts[2].split(','), votes: {} });
-      } else if (msg.message.startsWith('POLL:VOTE|')) {
-        const parts = msg.message.split('|');
-        if (activePoll && parts[1] === activePoll.topic) {
-          const opt = parts[2];
-          setActivePoll((prev: any) => ({
-            ...prev,
-            votes: { ...prev.votes, [opt]: (prev.votes[opt] || 0) + 1 }
-          }));
-        }
-      } else if (msg.message.startsWith('POLL:DECIDED|')) {
-        const parts = msg.message.split('|');
-        if (activePoll && parts[1] === activePoll.topic) {
-          setActivePoll(null); // Close on decision
-        }
-      }
-    };
-
-    chatService.on('message', handleMessage);
-    return () => chatService.off('message', handleMessage);
-  }, [activePoll]);
-
-  const handleStartPoll = async () => {
-    console.log('🚀 Launching voting for booking:', bookingId, { topic, options });
+  const fetchFormation = async () => {
+    setIsLoading(true);
     try {
-      await pollsApi.start({ bookingId, topic, options });
+      const { data } = await matchmakingApi.getFormation(bookingId);
+      setFormation(data);
     } catch (err) {
-      console.error('❌ Voting launch failed:', err);
-    }
-  };
-
-  const handleVote = async (option: string) => {
-    try {
-      await pollsApi.vote({ bookingId, topic, option });
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleClosePoll = async () => {
-    if (!activePoll) return;
-    setIsClosing(true);
-    try {
-      await pollsApi.close({ bookingId, topic: activePoll.topic });
-    } catch (err) {
-      console.error(err);
+      console.error('Failed to fetch DQN formation:', err);
     } finally {
-      setIsClosing(false);
+      setIsLoading(false);
     }
   };
 
   return (
     <div className="space-y-4">
-      {!activePoll && isCaptain && (
-        <div className="bg-white neo-border p-4">
-          <h3 className="font-black uppercase tracking-tighter mb-4 flex items-center gap-2">
-            <BarChart3 size={18} /> Start a Poll
-          </h3>
-          <div className="space-y-3">
-            <div>
-              <label className="text-[10px] font-black uppercase text-slate-400">Topic</label>
-              <select 
-                className="w-full neo-border p-2 font-black uppercase text-xs"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-              >
-                <option value="match_time">Preferred Time</option>
-                <option value="duration">Game Duration</option>
-                <option value="strategy">Game Mode</option>
-              </select>
-            </div>
-            <Button size="sm" className="w-full" onClick={handleStartPoll}>
-              Launch Voting
-            </Button>
+      {formation ? (
+        <div className="space-y-6">
+          <div className="bg-black neo-border p-4 flex justify-between items-center text-white">
+            <h3 className="font-black uppercase tracking-tighter text-sm">Optimal Squad Split</h3>
           </div>
-        </div>
-      )}
-
-      {activePoll && (
-        <div className="bg-neo-yellow neo-border neo-shadow p-4">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="font-black uppercase tracking-tighter text-black">Active Poll: {activePoll.topic.replace('_', ' ')}</h3>
-            <span className="bg-black text-neo-yellow text-[10px] px-2 py-0.5 neo-border">LIVE</span>
-          </div>
-          <div className="space-y-2">
-            {activePoll.options.map((opt: string) => {
-              const count = activePoll.votes[opt] || 0;
-              const total = Object.values(activePoll.votes).reduce((a: any, b: any) => a + b, 0) as number;
-              const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-              
-              return (
-                <button 
-                  key={opt}
-                  onClick={() => handleVote(opt)}
-                  className="w-full bg-white neo-border p-3 flex justify-between items-center transition-all hover:translate-x-1 group"
-                >
-                  <span className="font-black uppercase text-xs">{opt}</span>
-                  <div className="flex items-center gap-2">
-                    <div className="h-2 w-24 bg-slate-100 neo-border overflow-hidden">
-                      <div className="h-full bg-black transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                    <span className="text-[10px] font-black">{pct}%</span>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Team A */}
+            <div className="bg-white neo-border p-4 shadow-[4px_4px_0_0_#22c55e]">
+              <h4 className="font-black uppercase text-xs mb-3 text-emerald-600 flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-emerald-500" /> TEAM A (BEYOND)
+              </h4>
+              <div className="space-y-2">
+                {formation.teamA.map((p: any) => (
+                  <div key={p.id} className="flex justify-between items-center p-2 bg-slate-50 neo-border border-slate-200">
+                    <span className="text-[11px] font-black uppercase text-black truncate">{p.name}</span>
+                    <span className="text-[10px] font-bold text-slate-400">SKILL: {p.skill_score}</span>
                   </div>
-                </button>
-              );
-            })}
+                ))}
+              </div>
+            </div>
+
+            {/* Team B */}
+            <div className="bg-white neo-border p-4 shadow-[4px_4px_0_0_#3b82f6]">
+              <h4 className="font-black uppercase text-xs mb-3 text-blue-600 flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-blue-500" /> TEAM B (ALTITUDE)
+              </h4>
+              <div className="space-y-2">
+                {formation.teamB.map((p: any) => (
+                  <div key={p.id} className="flex justify-between items-center p-2 bg-slate-50 neo-border border-slate-200">
+                    <span className="text-[11px] font-black uppercase text-black truncate">{p.name}</span>
+                    <span className="text-[10px] font-bold text-slate-400">SKILL: {p.skill_score}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
+          
           {isCaptain && (
-            <Button 
-              size="sm" 
-              variant="secondary" 
-              className="w-full mt-4 bg-black text-white hover:bg-slate-800"
-              onClick={handleClosePoll}
-              disabled={isClosing}
-            >
-              {isClosing ? 'Closing...' : 'Finalize Decision'}
+            <Button size="sm" variant="outline" className="w-full text-[10px]" onClick={fetchFormation} disabled={isLoading}>
+              {isLoading ? 'Recalculating...' : 'Refresh Formation'}
             </Button>
           )}
         </div>
-      )}
-      
-      {!activePoll && !isCaptain && (
-        <div className="bg-slate-50 neo-border p-8 text-center border-dashed">
-          <p className="text-slate-400 font-black uppercase text-xs">Waiting for Captain to start a poll...</p>
+      ) : (
+        <div className="bg-white neo-border p-8 text-center border-dashed">
+          <Sparkles className="mx-auto text-neo-yellow mb-2" size={24} />
+          <p className="text-slate-400 font-black uppercase text-xs mb-4">DQN Model can suggest optimal team splits.</p>
+          <Button size="sm" onClick={fetchFormation} disabled={isLoading || participants.length < 2}>
+            {isLoading ? 'Analyzing...' : 'Generate AI Formation'}
+          </Button>
+          {participants.length < 2 && (
+             <p className="text-[8px] font-bold text-rose-400 mt-2 uppercase">Need at least 2 players</p>
+          )}
         </div>
       )}
     </div>
@@ -267,7 +204,7 @@ const PlayerSearch: React.FC<{ onInvite: (id: string) => void; invitedIds: Set<s
                 </div>
                 <div>
                   <p className="text-[10px] font-black uppercase text-black">{r.name}</p>
-                  <p className="text-[8px] font-medium text-slate-400">{r.city || 'Anywhere'}</p>
+                  <p className="text-[8px] font-medium text-slate-400">{r.address || r.city || 'Location Hidden'}</p>
                 </div>
               </div>
               <Button 
@@ -295,9 +232,11 @@ const DecisionTimeline: React.FC<{ status: string }> = ({ status }) => {
     { id: 'decision', label: 'Decision', icon: BarChart3 },
     { id: 'payment', label: 'Payment', icon: CheckCircle2 },
     { id: 'locked', label: 'Locked', icon: Lock },
+    { id: 'finished', label: 'Finished', icon: Sparkles },
   ];
 
-  const currentIdx = steps.findIndex(s => s.id === status) || 0;
+  const currentIdx = steps.findIndex(s => s.id === status);
+  const effectiveIdx = currentIdx === -1 ? 0 : currentIdx;
 
   return (
     <div className="bg-white neo-border neo-shadow p-6 mb-8">
@@ -306,13 +245,13 @@ const DecisionTimeline: React.FC<{ status: string }> = ({ status }) => {
         <div className="absolute top-1/2 left-0 w-full h-1 bg-slate-100 -translate-y-1/2" />
         <div 
           className="absolute top-1/2 left-0 h-1 bg-neo-yellow -translate-y-1/2 transition-all duration-1000" 
-          style={{ width: `${(currentIdx / (steps.length - 1)) * 100}%` }}
+          style={{ width: `${(effectiveIdx / (steps.length - 1)) * 100}%` }}
         />
         
         {steps.map((step, i) => {
           const Icon = step.icon;
-          const isPast = i < currentIdx;
-          const isActive = i === currentIdx;
+          const isPast = i < effectiveIdx;
+          const isActive = i === effectiveIdx;
           return (
             <div key={step.id} className="relative z-10 flex flex-col items-center">
               <div className={clsx(
@@ -419,6 +358,16 @@ const SquadPage: React.FC = () => {
   const [isMatchmaking, setIsMatchmaking] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [invitedIds, setInvitedIds] = useState<Set<string>>(new Set());
+  const [showReview, setShowReview] = useState(false);
+
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get('joined') === 'true') {
+      setSuccessMsg('Successfully Joined Squad! ⚽');
+      setTimeout(() => setSuccessMsg(null), 5000);
+    }
+  }, [searchParams]);
 
   const fetchData = async (refreshAI = false) => {
     try {
@@ -440,12 +389,34 @@ const SquadPage: React.FC = () => {
 
   useEffect(() => {
     fetchData();
-    // Connect chat
     const roomId = `room_${id}`;
+    
+    // Connect chat
     chatService.connect();
     if (user?.id) chatService.joinRoom(roomId, user.id);
-    return () => chatService.disconnect();
+
+    // Global match completion listener
+    const onMatchCompleted = (payload: any) => {
+      if (payload.bookingId === id) {
+        fetchData(); // Refresh local state
+        setShowReview(true);
+      }
+    };
+    
+    chatService.on('MATCH_COMPLETED', onMatchCompleted);
+
+    return () => {
+      chatService.off('MATCH_COMPLETED', onMatchCompleted);
+      chatService.disconnect();
+    }
   }, [id, user?.id]);
+
+  useEffect(() => {
+    // Auto-prompt review if completed and not yet rated by this user
+    if (booking?.status === 'completed' && booking?.is_rated === false) {
+      setShowReview(true);
+    }
+  }, [booking]);
 
   const handleInvite = async (userId: string) => {
     if (invitedIds.has(userId)) return;
@@ -474,54 +445,41 @@ const SquadPage: React.FC = () => {
     }
   };
 
-  const handleProceedToPayment = async () => {
+
+  const handleEndMatch = async () => {
+    if (!window.confirm('Is the game completed? This will award experience to all players and open the review page.')) return;
     try {
-      if (typeof window.Razorpay === 'undefined') {
-        alert('Payment gateway failed to load.');
-        return;
-      }
-      
-      const { data: order } = await paymentsApi.createOrder(booking.id);
-      
-      const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_Rg93BzZZquTFKE',
-        amount: order.amount,
-        currency: order.currency || 'INR',
-        name: 'TurfX',
-        description: 'Squad Finalization',
-        order_id: order.id,
-        prefill: { name: user?.name, email: user?.email },
-        theme: { color: '#22c55e' },
-        handler: async (response: any) => {
-          try {
-            await paymentsApi.verify({
-              bookingId: booking.id,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            });
-            await bookingsApi.finalize(id!);
-            setSuccessMsg('Booking Finalized! Match is Locked.');
-            setTimeout(() => fetchData(), 1000);
-          } catch (err) {
-            console.error(err);
-            alert('Verification failed.');
-          }
-        }
-      };
-      
-      const rzp = new window.Razorpay(options);
-      rzp.open();
+      await bookingsApi.completeMatch(id!);
+      setSuccessMsg('Match Completed! Experience Awarded! ⚽');
+      setShowReview(true);
     } catch (err: any) {
-      console.error(err);
-      alert('Payment initialization failed');
+      alert(err.response?.data?.error || 'Failed to complete match');
     }
   };
 
-  if (isLoading) return <div className="p-20 text-center font-black uppercase animate-pulse">Initializing Squad Room...</div>;
-  if (!booking) return <div className="p-20 text-center font-black uppercase">Squad Room Not Found</div>;
+  if (isLoading) return <div className="p-20 text-center font-black uppercase animate-pulse bg-[#fafafa]">Initializing Squad Room...</div>;
+  
+  if (!booking) {
+    if (searchParams.get('joined') === 'true') {
+      return (
+        <div className="p-20 text-center bg-[#fafafa] min-h-screen pt-40">
+           <h2 className="text-4xl font-black text-black uppercase tracking-tighter mb-4 animate-bounce">⚽ Successfully Joined!</h2>
+           <p className="text-slate-500 font-bold">Syncing your squad data... Please wait a moment.</p>
+           <Button className="mt-8" onClick={() => fetchData()}>Refresh Room</Button>
+        </div>
+      );
+    }
+    return <div className="p-20 text-center font-black uppercase bg-[#fafafa] min-h-screen pt-40">Squad Room Not Found</div>;
+  }
 
   const isCaptain = user?.id === booking.user_id;
+
+  const getTimelineStatus = () => {
+    if (booking.status === 'completed') return 'finished';
+    if (booking.status === 'confirmed') return 'locked';
+    if (booking.status === 'pending') return 'scouting';
+    return 'decision';
+  };
 
   return (
     <div className="min-h-screen pt-24 pb-12 bg-[#fafafa]">
@@ -544,7 +502,10 @@ const SquadPage: React.FC = () => {
                 {booking.turf?.name || "Squad Room"}
               </h1>
               <div className="flex items-center gap-3 mt-2">
-                <span className="bg-neo-yellow text-black text-[10px] font-black px-2 py-0.5 neo-border">
+                <span className={clsx(
+                  "text-[10px] font-black px-2 py-0.5 neo-border",
+                  booking.status === 'completed' ? "bg-emerald-400 text-black" : "bg-neo-yellow text-black"
+                )}>
                   STATE: {booking.status.toUpperCase()}
                 </span>
                 <span className="text-slate-400 text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
@@ -571,7 +532,7 @@ const SquadPage: React.FC = () => {
         </div>
 
         {/* Timeline */}
-        <DecisionTimeline status={booking.status === 'confirmed' ? 'locked' : booking.status === 'pending' ? 'scouting' : 'decision'} />
+        <DecisionTimeline status={getTimelineStatus()} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           
@@ -589,18 +550,13 @@ const SquadPage: React.FC = () => {
               <div className="space-y-4">
                 {candidates.length > 0 ? (
                   candidates.map(p => (
-                    <div key={p.id} className="flex items-center justify-between">
-                      <AIPlayerCard player={p} onInvite={handleInvite} onMessage={handleMessagePlayer} isInvited={invitedIds.has(p.id)} />
-                      <div className="flex flex-col items-end">
-                        <div className="flex items-baseline gap-1">
-                          <span className="text-2xl font-black text-amber-500 italic drop-shadow-sm">{p.confidence_score}%</span>
-                        </div>
-                        <div className="flex flex-col items-end -mt-1">
-                          <span className="text-[8px] font-bold text-slate-400 uppercase tracking-tighter">AI MATCH</span>
-                          <span className="text-[7px] font-medium text-slate-300 uppercase tracking-tighter -mt-0.5">(Skill + Location + Availability)</span>
-                        </div>
-                      </div>
-                    </div>
+                    <AIPlayerCard 
+                      key={p.id} 
+                      player={p} 
+                      onInvite={handleInvite} 
+                      onMessage={handleMessagePlayer} 
+                      isInvited={invitedIds.has(p.id) || booking.status === 'completed'} 
+                    />
                   ))
                 ) : (
                   <div className="py-12 text-center">
@@ -609,7 +565,7 @@ const SquadPage: React.FC = () => {
                 )}
               </div>
               
-              {isCaptain && booking.status !== 'confirmed' && (
+              {isCaptain && booking.status !== 'confirmed' && booking.status !== 'completed' && (
                 <Button 
                   variant="outline" 
                   size="sm" 
@@ -627,9 +583,9 @@ const SquadPage: React.FC = () => {
           <div className="lg:col-span-6 space-y-8">
             <div>
               <h2 className="text-2xl font-black text-black uppercase tracking-tighter mb-6 flex items-center gap-2">
-                <BarChart3 size={24} /> Decision Hub
+                <BarChart3 size={24} /> Team Formation
               </h2>
-              <PollSection bookingId={booking.id} isCaptain={isCaptain} />
+              <TeamFormation bookingId={booking.id} isCaptain={isCaptain && booking.status !== 'completed'} participants={booking.participants || []} />
             </div>
 
             <div>
@@ -637,7 +593,7 @@ const SquadPage: React.FC = () => {
                 <Users size={24} /> Squad Roster 
                 <span className="text-base text-slate-400 ml-2">({booking.participants?.length || 0} Players)</span>
               </h2>
-              {isCaptain && <PlayerSearch onInvite={handleInvite} invitedIds={invitedIds} />}
+              {isCaptain && booking.status !== 'completed' && <PlayerSearch onInvite={handleInvite} invitedIds={invitedIds} />}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Captain card */}
                 <div className="bg-neo-yellow neo-border neo-shadow p-4 flex items-center gap-4">
@@ -646,9 +602,6 @@ const SquadPage: React.FC = () => {
                   </div>
                   <div>
                     <h4 className="font-black uppercase tracking-tighter text-black">{booking.captain?.name || booking.user?.name}</h4>
-                    <p className="text-[10px] font-black uppercase text-black/60 tracking-widest flex items-center gap-1">
-                      <MapPin size={10} /> {booking.captain?.city || booking.user?.city || 'Local'}
-                    </p>
                   </div>
                 </div>
                 
@@ -660,9 +613,6 @@ const SquadPage: React.FC = () => {
                     </div>
                     <div>
                       <h4 className="font-black uppercase tracking-tighter text-black">{p.name}</h4>
-                      <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest flex items-center gap-1">
-                        <MapPin size={10} /> {p.city || 'Local'}
-                      </p>
                     </div>
                   </div>
                 ))}
@@ -693,32 +643,57 @@ const SquadPage: React.FC = () => {
               <div className="p-6">
                 <h3 className="text-xl font-black text-neo-yellow uppercase tracking-tighter mb-4">{booking.turf?.name}</h3>
                 <div className="space-y-4">
-                  <div className="flex items-center gap-3 text-white">
-                    <Calendar size={18} className="text-neo-yellow" />
-                    <span className="font-black uppercase text-xs">
-                      {booking.slot?.start_time ? new Date(booking.slot.start_time).toLocaleDateString() : 'TBD'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-white">
-                    <Clock size={18} className="text-neo-yellow" />
-                    <span className="font-black uppercase text-xs">
-                      {booking.slot?.start_time ? new Date(booking.slot.start_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'TBD'}
-                    </span>
-                  </div>
+                  {booking.slot?.start_time && (
+                    <>
+                      <div className="flex items-center gap-3 text-white">
+                        <Calendar size={18} className="text-neo-yellow" />
+                        <span className="font-black uppercase text-xs">
+                          {new Date(booking.slot.start_time).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 text-white">
+                        <Clock size={18} className="text-neo-yellow" />
+                        <span className="font-black uppercase text-xs">
+                          {new Date(booking.slot.start_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
                 
-                <Button variant="primary" className="w-full mt-6 gap-2" onClick={() => navigate('/locker-room/' + id)}>
-                  <MessageSquare size={18} /> Open Locker Room
-                </Button>
+                {(booking.travel_duration || (user?.latitude && booking.turf?.latitude)) && (
+                  <div className="mt-6 space-y-3">
+                    {booking.travel_duration && (
+                      <div className="bg-neo-yellow/10 neo-border border-neo-yellow/20 p-4 text-center">
+                        <p className="text-[10px] font-black uppercase text-neo-yellow/60 tracking-widest mb-1">Time to reach</p>
+                        <p className="text-xl font-black text-neo-yellow uppercase">{booking.travel_duration}</p>
+                      </div>
+                    )}
+                    
+                    {user?.latitude && (booking.turf?.latitude || booking.latitude) && (
+                      <a 
+                        href={`https://www.google.com/maps/dir/?api=1&origin=${user?.latitude},${user?.longitude}&destination=${booking.turf?.latitude || booking.latitude},${booking.turf?.longitude || booking.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block"
+                      >
+                        <Button variant="outline" className="w-full gap-2 border-neo-yellow text-neo-yellow hover:bg-neo-yellow hover:text-black">
+                          <ExternalLink size={16} /> GET SHORTEST ROUTE
+                        </Button>
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             </NeoCard>
             
-            {isCaptain && booking.status !== 'confirmed' && (
-              <NeoCard variant="yellow" className="text-center p-6 bg-emerald-400 mb-8">
-                <h3 className="text-2xl font-black uppercase tracking-tight text-white [text-shadow:2px_2px_0px_#000]">Finalize Booking</h3>
-                <p className="text-[10px] font-black uppercase text-black mt-2">Locked state requires payment</p>
-                <Button variant="secondary" className="w-full mt-4" onClick={handleProceedToPayment}>
-                  PROCEED TO PAYMENT
+
+            {isCaptain && booking.status === 'confirmed' && (
+              <NeoCard variant="white" className="text-center p-6 bg-rose-50 border-rose-200 mb-8 items-center flex flex-col">
+                <h3 className="text-xl font-black uppercase tracking-tight text-rose-600 [text-shadow:1px_1px_0px_#fee2e2]">Finish Match?</h3>
+                <p className="text-[10px] font-black uppercase text-slate-500 mt-2">Only click this once the game is physically over.</p>
+                <Button variant="primary" className="w-full mt-4 bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200" onClick={handleEndMatch}>
+                  END MATCH & RATE
                 </Button>
               </NeoCard>
             )}
@@ -732,6 +707,16 @@ const SquadPage: React.FC = () => {
 
         </div>
       </div>
+
+      {showReview && (
+        <ReviewModal
+          isOpen={showReview}
+          onClose={() => setShowReview(false)}
+          booking={booking}
+          currentUser={user}
+          onSuccess={() => setTimeout(() => navigate('/bookings'), 2000)}
+        />
+      )}
     </div>
   );
 };

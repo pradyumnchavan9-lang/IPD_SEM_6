@@ -1,13 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { User } from '../types/api';
-import { authApi } from '../services/api';
+import { authApi, usersApi } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
   accessToken: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (data: { name: string; email: string; password: string; phone?: string; role?: string }) => Promise<void>;
+  register: (data: { name: string; email: string; password: string; phone?: string; role?: string; district?: string; address?: string; latitude?: number | null; longitude?: number | null }) => Promise<void>;
   logout: () => void;
   isAuthenticated: boolean;
   updateUser: (data: User) => void;
@@ -38,6 +38,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const parsedUser = JSON.parse(storedUser);
           if (parsedUser && typeof parsedUser === 'object') {
             setUser(parsedUser);
+            // Fetch the fully updated profile to catch any missing fields like location
+            try {
+              const { data } = await usersApi.getProfile();
+              setUser(data);
+              localStorage.setItem('user', JSON.stringify(data));
+            } catch (err) {
+              console.error('Failed to silently refresh profile', err);
+            }
           }
         }
       } catch (err) {
@@ -61,7 +69,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(data.user);
   }, []);
 
-  const register = useCallback(async (formData: { name: string; email: string; password: string; phone?: string; role?: string }) => {
+  const register = useCallback(async (formData: { name: string; email: string; password: string; phone?: string; role?: string; district?: string; address?: string }) => {
     const { data } = await authApi.register(formData);
     if (!data.user || !data.accessToken) throw new Error('Invalid register response from server');
     localStorage.setItem('accessToken', data.accessToken);

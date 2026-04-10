@@ -1,16 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Calendar, Clock, MapPin, CheckCircle, XCircle, AlertCircle, User as UserIcon, Users, LogOut, KeyRound, Loader2, Star, X, Sparkles } from 'lucide-react';
+import { Calendar, Clock, MapPin, CheckCircle, XCircle, AlertCircle, User as UserIcon, Users, LogOut, KeyRound, Loader2, Star, Sparkles } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
-import { bookingsApi, ratingsApi, paymentsApi } from '../services/api';
-import type { Booking, User } from '../types/api';
+import { bookingsApi, paymentsApi, turfsApi } from '../services/api';
+import type { Booking, User, Turf } from '../types/api';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/ui/Button';
+import Map from '../components/ui/Map';
+import { chatService } from '../services/chatService';
 
 declare global {
   interface Window { Razorpay: new (opts: Record<string, unknown>) => { open: () => void, on: (event: string, callback: Function) => void }; }
 }
 
+import ReviewModal from '../components/ReviewModal';
 import { clsx } from 'clsx';
 
 const statusConfig = {
@@ -221,10 +224,9 @@ const DashboardPage: React.FC = () => {
 
   // Rating Modal State
   const [reviewBooking, setReviewBooking] = useState<Booking | null>(null);
-  const [participants, setParticipants] = useState<User[]>([]);
-  const [ratings, setRatings] = useState<{ ratedUserId: string; rating: number }[]>([]);
-  const [isSubmittingRating, setIsSubmittingRating] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [nearbyTurfs, setNearbyTurfs] = useState<Turf[]>([]);
+  const [isNearbyLoading, setIsNearbyLoading] = useState(false);
 
   const fetchBookings = async () => {
     try {
@@ -237,15 +239,42 @@ const DashboardPage: React.FC = () => {
     }
   };
 
+  const fetchNearby = async () => {
+    setIsNearbyLoading(true);
+    try {
+      const { data } = await turfsApi.getNearby();
+      setNearbyTurfs(data);
+    } catch (err) {
+      setNearbyTurfs([]);
+    } finally {
+      setIsNearbyLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!isAuthenticated) { navigate('/login'); return; }
     fetchBookings();
+    fetchNearby();
+
+    // Real-time synchronization for match completion
+    const onMatchCompleted = (payload: any) => {
+      console.log('Match completed event received on dashboard:', payload);
+      fetchBookings();
+    };
+
+    chatService.on('MATCH_COMPLETED', onMatchCompleted);
+    return () => {
+      chatService.off('MATCH_COMPLETED', onMatchCompleted);
+    };
   }, [isAuthenticated, navigate]);
 
   const nowTime = new Date().getTime();
   const upcoming = bookings.filter((b) => {
     const isPastTime = b.slot?.end_time && new Date(b.slot.end_time).getTime() < nowTime;
     if (isPastTime) return false;
+
+    // completed matches are never 'upcoming'
+    if (b.status === 'completed' || b.status === 'cancelled') return false;
 
     // Explicitly hide expired pending bookings
     if (b.status === 'pending') {
@@ -257,6 +286,9 @@ const DashboardPage: React.FC = () => {
   });
 
   const past = bookings.filter((b) => {
+    // Always show completed/cancelled in past
+    if (b.status === 'completed' || b.status === 'cancelled') return true;
+
     const isPastTime = b.slot?.end_time && new Date(b.slot.end_time).getTime() < nowTime;
     if (isPastTime) return true;
 
@@ -266,7 +298,7 @@ const DashboardPage: React.FC = () => {
       if (nowTime > expiresAt) return true;
     }
 
-    return ['completed', 'cancelled'].includes(b.status);
+    return false;
   });
   const displayed = activeTab === 'upcoming' ? upcoming : past;
 
@@ -287,7 +319,7 @@ const DashboardPage: React.FC = () => {
       
       // Navigate to the squad room using the UUID returned from the join call
       if (joinData.bookingId) {
-        navigate(`/squad/${joinData.bookingId}`);
+        navigate(`/squad/${joinData.bookingId}?joined=true`);
       }
     } catch (err: any) {
       setJoinError(err.response?.data?.error || 'Invalid or expired code');
@@ -296,32 +328,8 @@ const DashboardPage: React.FC = () => {
     }
   };
 
-  const openReviewModal = async (b: Booking) => {
+  const openReviewModal = (b: Booking) => {
     setReviewBooking(b);
-    setParticipants([]);
-    try {
-      const { data } = await bookingsApi.getDetails(b.id);
-      const others = (data.participants || []).filter((p: any) => p.id !== user?.id);
-      setParticipants(others);
-      setRatings(others.map((p: any) => ({ ratedUserId: p.id, rating: 10 }))); // Default to 10
-    } catch (err) {
-      setReviewBooking(null);
-    }
-  };
-
-  const submitRatings = async () => {
-    if (!reviewBooking) return;
-    setIsSubmittingRating(true);
-    try {
-      await ratingsApi.submitBulk(reviewBooking.id, ratings);
-      alert('Ratings submitted successfully!');
-      setReviewBooking(null);
-    } catch (e: any) {
-      console.error(e);
-      alert(e.response?.data?.error || 'Failed to submit ratings');
-    } finally {
-      setIsSubmittingRating(false);
-    }
   };
 
   const handlePayNow = async (booking: Booking) => {
@@ -407,7 +415,7 @@ const DashboardPage: React.FC = () => {
                     {user?.role === 'owner' ? '🏢 Owner' : '⚽ Player'}
                   </span>
                   <span className="inline-block px-3 py-1 bg-white text-black text-[10px] font-black rounded-sm border-2 border-black uppercase tracking-widest px-2">
-                    LVL {Math.floor((user?.skill_score || 0) / 10) || 1}
+                    SKILL {user?.skill_score || 5}
                   </span>
                 </div>
               </div>
@@ -430,7 +438,7 @@ const DashboardPage: React.FC = () => {
             </div>
             <div className="bg-black neo-border p-4 shadow-[4px_4px_0_0_#FFF] text-center text-white min-w-[120px]">
               <p className="text-[10px] font-black text-neo-yellow uppercase tracking-widest">Matches</p>
-              <p className="text-4xl font-black mt-1">{bookings.length}</p>
+              <p className="text-4xl font-black mt-1">{user?.matches_played || 0}</p>
             </div>
           </div>
         </motion.div>
@@ -515,76 +523,96 @@ const DashboardPage: React.FC = () => {
             </div>
           </AnimatePresence>
         )}
+
+        {/* Nearby Discoveries Section */}
+        <div className="mt-20 mb-12">
+          <div className="flex items-center justify-between mb-8">
+            <div>
+              <h2 className="text-3xl font-black text-black uppercase tracking-tighter leading-none">Nearby Discoveries</h2>
+              <p className="text-slate-500 font-bold uppercase text-[10px] tracking-widest mt-2 px-1">Based on your neighborhood ({user?.district})</p>
+            </div>
+          </div>
+
+          {/* Nearby Map */}
+          {nearbyTurfs.length > 0 && nearbyTurfs[0].latitude != null && (
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-10 h-80 md:h-[400px] relative"
+            >
+               <Map 
+                 center={
+                   user?.latitude && user?.longitude 
+                     ? [user.latitude, user.longitude]
+                     : [nearbyTurfs.find(t => t.latitude != null && t.longitude != null)!.latitude!, nearbyTurfs.find(t => t.latitude != null && t.longitude != null)!.longitude!]
+                 } 
+                 zoom={12}
+                 userLocation={user?.latitude && user?.longitude ? [user.latitude, user.longitude] : undefined}
+                 markers={nearbyTurfs
+                   .filter(t => t.latitude != null && t.longitude != null)
+                   .map(t => ({
+                     position: [t.latitude!, t.longitude!],
+                     label: t.name
+                   }))}
+               />
+            </motion.div>
+          )}
+
+          {isNearbyLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="bg-slate-100 rounded-2xl h-60 animate-pulse" />
+              ))}
+            </div>
+          ) : nearbyTurfs.length === 0 ? (
+            <div className="bg-slate-50/50 neo-border p-10 text-center rounded-[2rem]">
+              <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">No nearby turfs found in your area yet.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {nearbyTurfs.slice(0, 6).map((turf) => (
+                <Link 
+                  key={turf.id} 
+                  to={`/turf/${turf.id}`} 
+                  className="bg-white neo-border neo-shadow-sm hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all group overflow-hidden"
+                >
+                  <div className="h-40 bg-slate-200 overflow-hidden relative">
+                    <img 
+                      src={turf.image_url || 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&q=80'} 
+                      alt={turf.name}
+                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                    />
+                    <div className="absolute top-3 right-3 bg-black text-neo-yellow px-2 py-1 text-[10px] font-black uppercase tracking-widest neo-border">
+                      ₹{turf.price_per_hour}/hr
+                    </div>
+                  </div>
+                  <div className="p-4">
+                    <h4 className="text-lg font-black text-black uppercase tracking-tighter truncate">{turf.name}</h4>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1 flex items-center gap-1">
+                      <MapPin size={10} /> {turf.address}
+                    </p>
+                    {turf.travel_time && (
+                      <p className="text-[10px] font-black text-turf-600 uppercase tracking-widest mt-2 flex items-center gap-1">
+                        <Clock size={10} /> {turf.travel_time} away
+                      </p>
+                    )}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Review Modal */}
-      <AnimatePresence>
-        {reviewBooking && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-obsidian-950/60 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl p-6 w-full max-w-lg shadow-2xl relative overflow-hidden"
-            >
-              <button
-                onClick={() => setReviewBooking(null)}
-                className="absolute top-4 right-4 p-2 text-slate-400 hover:bg-slate-100 rounded-full transition-colors"
-              >
-                <X size={20} />
-              </button>
-
-              <h2 className="text-2xl font-black text-obsidian-950 mb-1">Review Teammates</h2>
-              <p className="text-sm text-slate-500 mb-6">Rate your peers (1-10) to affect their skill score.</p>
-
-              <div className="space-y-5 max-h-[60vh] overflow-y-auto pr-2">
-                {participants.length === 0 ? (
-                  <p className="text-center text-slate-400 py-6">No other participants found in this booking.</p>
-                ) : (
-                  participants.map((p) => {
-                    const currentVal = ratings.find(r => r.ratedUserId === p.id)?.rating || 10;
-                    return (
-                      <div key={p.id} className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                        <div className="flex justify-between items-center mb-3">
-                          <span className="font-bold text-obsidian-900">{p.name}</span>
-                          <span className="text-xs font-semibold px-2 py-1 bg-turf-100 text-turf-700 rounded-lg">
-                            Score: {currentVal}
-                          </span>
-                        </div>
-                        <div className="flex gap-1 justify-between">
-                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => (
-                            <button
-                              key={num}
-                              onClick={() => setRatings(prev => prev.map(r => r.ratedUserId === p.id ? { ...r, rating: num } : r))}
-                              className={`w-8 h-8 flex items-center justify-center rounded-full text-[13px] font-bold transition-all ${currentVal === num
-                                ? 'bg-turf-500 text-white shadow-md shadow-turf-200 scale-110'
-                                : 'bg-white text-slate-400 border border-slate-200 hover:border-turf-300 hover:text-turf-600'
-                                }`}
-                            >
-                              {num}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end gap-3">
-                <Button variant="ghost" onClick={() => setReviewBooking(null)}>Cancel</Button>
-                <Button
-                  onClick={submitRatings}
-                  disabled={isSubmittingRating || participants.length === 0}
-                  className="px-8"
-                >
-                  {isSubmittingRating ? <Loader2 size={18} className="animate-spin" /> : 'Submit Ratings'}
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {reviewBooking && (
+        <ReviewModal
+          isOpen={!!reviewBooking}
+          onClose={() => setReviewBooking(null)}
+          booking={reviewBooking}
+          currentUser={user}
+          onSuccess={fetchBookings}
+        />
+      )}
     </div>
   );
 };

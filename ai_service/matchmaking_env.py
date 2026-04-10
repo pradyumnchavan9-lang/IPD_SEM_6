@@ -45,8 +45,8 @@ NUM_ZONES = 4          # One-hot: [North, South, East, West]
 NUM_AVAIL_SLOTS = 4    # Binary:  [Morning, Afternoon, Evening, Night]
 
 # Feature dimensions per player
-# 1 (skill) + 4 (availability) + 5 (sport) + 4 (zone) + 1 (performance) + 1 (harmony) + 1 (win_rate) = 17
-FEATURES_PER_PLAYER = 1 + NUM_AVAIL_SLOTS + NUM_SPORTS + NUM_ZONES + 1 + 1 + 1
+# 1 (skill) + 4 (availability) + 5 (sport) + 4 (zone) + 1 (performance) + 1 (harmony) + 1 (win_rate) + 1 (distance) = 18
+FEATURES_PER_PLAYER = 1 + NUM_AVAIL_SLOTS + NUM_SPORTS + NUM_ZONES + 1 + 1 + 1 + 1
 
 SPORT_NAMES = ["Cricket", "Football", "Badminton", "Tennis", "Basketball"]
 ZONE_NAMES = ["North", "South", "East", "West"]
@@ -74,6 +74,7 @@ class Player:
         performance: float,
         harmony: float,
         win_rate: float = 0.5,
+        distance_score: float = 0.5,  # 0: at turf, 1: very far
     ):
         self.player_id = player_id
         self.skill = skill                    # Normalized [0, 1]
@@ -83,13 +84,14 @@ class Player:
         self.performance = performance        # Normalized [0, 1]
         self.harmony = harmony                # Normalized [0, 1]
         self.win_rate = win_rate              # Normalized [0, 1]
+        self.distance_score = distance_score  # Normalized [0, 1]
 
     def to_feature_vector(self) -> np.ndarray:
         """
         Convert player attributes to a flat feature vector.
 
-        Layout: [skill, avail(4), sport_onehot(5), zone_onehot(4), perf, harmony]
-        Total: 16 dimensions
+        Layout: [skill, avail(4), sport_onehot(5), zone_onehot(4), perf, harmony, win_rate, distance]
+        Total: 18 dimensions
         """
         # One-hot encode sport type
         sport_onehot = np.zeros(NUM_SPORTS, dtype=np.float32)
@@ -108,6 +110,7 @@ class Player:
             [self.performance],                       # 1 dim
             [self.harmony],                           # 1 dim
             [self.win_rate],                          # 1 dim
+            [self.distance_score],                    # 1 dim
         ]).astype(np.float32)
 
 
@@ -177,6 +180,7 @@ class MatchmakingEnv:
             performance = float(np.random.uniform(0.2, 1.0))
             harmony = float(np.random.uniform(0.3, 1.0))
             win_rate = float(np.random.uniform(0.1, 0.9))
+            distance_score = float(np.random.uniform(0.0, 1.0))
 
             players.append(Player(
                 player_id=i,
@@ -187,6 +191,7 @@ class MatchmakingEnv:
                 performance=performance,
                 harmony=harmony,
                 win_rate=win_rate,
+                distance_score=distance_score,
             ))
         return players
 
@@ -374,6 +379,12 @@ class MatchmakingEnv:
         elif synergy_score > 0.6:
             reward += 2.0     # Good history
 
+        # ── 9. Distance Proximity (Max-Time Fairness) ──
+        # Higher reward for lower MAXIMUM distance to turf (The bottleneck player)
+        # This ensures fairness: we optimize for the person who has to travel farthest.
+        max_dist = max(player_a.distance_score, player_b.distance_score)
+        reward += (1.0 - max_dist) * 4.0  # Increased weight for distance fairness
+
         return reward
 
     def reset_with_players(self, player_data: List[Dict]) -> np.ndarray:
@@ -413,6 +424,7 @@ class MatchmakingEnv:
                 performance=float(pd.get("performance", 0.5)),
                 harmony=float(pd.get("harmony", 0.5)),
                 win_rate=float(pd.get("win_rate", 0.5)),
+                distance_score=float(pd.get("distance_score", 0.5)),
             ))
             # Tag synergy data if present
             self.players[-1].pairing_synergy = pd.get("synergies", {})

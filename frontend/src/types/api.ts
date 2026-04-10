@@ -13,6 +13,11 @@ export interface User {
   upi_id?: string;
   bank_account_no?: string;
   ifsc_code?: string;
+  latitude?: number;
+  longitude?: number;
+  district?: string;
+  address?: string;
+  matches_played?: number;
 }
 
 export interface Turf {
@@ -24,11 +29,15 @@ export interface Turf {
   description?: string;
   image_url?: string;
   city?: string;
+  district?: string;
+  latitude?: number;
+  longitude?: number;
   is_active: boolean;
   owner_name?: string;
   owner_email?: string;
   owner_phone?: string;
   created_at: string;
+  travel_time?: number;
 }
 
 export interface Slot {
@@ -54,6 +63,7 @@ export interface Booking {
   member_count?: number;
   max_players?: number;
   is_rated?: boolean;
+  is_completed?: boolean;
   created_at: string;
   updated_at: string;
   turf?: Turf;

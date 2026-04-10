@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useParams, useNavigate } from 'react-router-dom';
-import { MapPin, Clock, ChevronLeft, ChevronRight, Calendar, CreditCard, Plus, Minus, Mail, Phone } from 'lucide-react';
-import { turfsApi, bookingsApi, paymentsApi } from '../services/api';
+import { MapPin, Clock, ChevronLeft, ChevronRight, Calendar, CreditCard, Plus, Minus, Mail, Phone, Star } from 'lucide-react';
+import { turfsApi, bookingsApi, paymentsApi, ratingsApi } from '../services/api';
 import type { Turf, Slot } from '../types/api';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/ui/Button';
+import Map from '../components/ui/Map';
 import { slotSocketService } from '../services/slotSocketService';
 
 // Declare Razorpay on window
@@ -40,6 +41,7 @@ const TurfDetailPage: React.FC = () => {
   const [isBooking, setIsBooking] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [error, setError] = useState('');
+  const [reviews, setReviews] = useState<any[]>([]);
 
   // Fetch turf info
   useEffect(() => {
@@ -52,6 +54,10 @@ const TurfDetailPage: React.FC = () => {
       setTurf(null);
       setIsLoading(false);
     });
+
+    ratingsApi.getTurfRatings(id).then(({ data }) => {
+      setReviews(data);
+    }).catch(err => console.error('Failed to fetch reviews:', err));
   }, [id]);
 
   // Fetch slots for selected date
@@ -329,6 +335,28 @@ const TurfDetailPage: React.FC = () => {
               </motion.div>
             )}
 
+            {/* Map Location */}
+            {turf.latitude && turf.longitude ? (
+              <motion.div className="h-64 md:h-80 relative">
+                <Map 
+                  center={[turf.latitude, turf.longitude]} 
+                  zoom={15}
+                  markers={[{ position: [turf.latitude, turf.longitude], label: turf.name }]}
+                />
+              </motion.div>
+            ) : (
+              <motion.div className="bg-slate-50 neo-border neo-shadow p-8 text-center">
+                <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <MapPin size={32} className="text-slate-300" />
+                </div>
+                <h3 className="text-lg font-black text-black uppercase tracking-tight">Map unavailable</h3>
+                <p className="text-slate-500 font-bold text-sm mt-1">We couldn't locate this venue's exact coordinates. Please refer to the address below.</p>
+                <div className="mt-4 p-3 bg-white neo-border inline-block">
+                  <p className="text-xs font-black text-black uppercase tracking-widest">{turf.address}</p>
+                </div>
+              </motion.div>
+            )}
+
             {/* Owner Info */}
             {(turf.owner_email || turf.owner_phone) && (
               <motion.div className="bg-neo-yellow neo-border neo-shadow p-6">
@@ -473,6 +501,57 @@ const TurfDetailPage: React.FC = () => {
                     </motion.div>
                   )}
                 </>
+              )}
+            </motion.div>
+
+            {/* Reviews Section */}
+            <motion.div className="bg-white neo-border neo-shadow p-8">
+              <h2 className="text-3xl font-black text-black uppercase tracking-tighter mb-8 flex items-center justify-between">
+                <span>Player Reviews</span>
+                <div className="flex items-center gap-2 bg-neo-yellow px-4 py-2 neo-border text-sm">
+                  <Star size={18} fill="black" /> 
+                  {reviews.length > 0 
+                    ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1)
+                    : "0.0"}
+                </div>
+              </h2>
+
+              {reviews.length === 0 ? (
+                <div className="text-center py-12 bg-slate-50 neo-border border-dashed">
+                  <p className="font-bold text-slate-400 uppercase tracking-widest text-sm">No reviews yet. Be the first to play!</p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {reviews.map((rev, idx) => (
+                    <motion.div 
+                      key={idx} 
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: idx * 0.1 }}
+                      className="p-6 bg-white neo-border neo-shadow-sm hover:neo-shadow transition-all group"
+                    >
+                      <div className="flex justify-between items-start mb-4">
+                        <div>
+                          <p className="font-black text-black uppercase tracking-tight text-lg">{rev.rater_name}</p>
+                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                            {new Date(rev.created_at).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <div className="flex gap-1">
+                          {[...Array(10)].map((_, i) => (
+                            <div 
+                              key={i} 
+                              className={`w-2 h-6 neo-border ${i < rev.rating ? 'bg-neo-yellow' : 'bg-slate-100'}`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <p className="font-bold text-slate-700 italic border-l-4 border-black pl-4 py-2">
+                        "{rev.review || "Excellent facility, had a great match!"}"
+                      </p>
+                    </motion.div>
+                  ))}
+                </div>
               )}
             </motion.div>
           </div>

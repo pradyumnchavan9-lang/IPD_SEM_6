@@ -154,33 +154,19 @@ async function test() {
     } else log('Get AI Recommendations', false, JSON.stringify(d).slice(0, 200));
   } catch (e) { log('Get AI Recommendations', false, e.message); }
 
-  // 9. Poll flow
+  // 9. AI Team Formation Flow (DQN / Heuristic)
   try {
-    const r = await fetch(`${API}/poll/start`, {
-      method: 'POST', headers: auth,
-      body: JSON.stringify({ bookingId, topic: 'match_time', options: ['18:00', '19:00', '20:00'] })
-    });
-    const d = await r.json();
-    log('Start Poll', r.ok, r.ok ? JSON.stringify(d) : JSON.stringify(d));
-  } catch (e) { log('Start Poll', false, e.message); }
-
-  try {
-    const r = await fetch(`${API}/poll/vote`, {
-      method: 'POST', headers: auth,
-      body: JSON.stringify({ bookingId, topic: 'match_time', option: '19:00' })
-    });
-    const d = await r.json();
-    log('Vote Poll', r.ok, r.ok ? '' : JSON.stringify(d));
-  } catch (e) { log('Vote Poll', false, e.message); }
-
-  try {
-    const r = await fetch(`${API}/poll/close`, {
-      method: 'POST', headers: auth,
-      body: JSON.stringify({ bookingId, topic: 'match_time' })
-    });
-    const d = await r.json();
-    log('Close Poll', r.ok, r.ok ? 'Decided: ' + d.decided : JSON.stringify(d));
-  } catch (e) { log('Close Poll', false, e.message); }
+    const r = await fetch(`${API}/matchmaking/formation/${bookingId}`, { headers: auth });
+    const txt = await r.text();
+    if (txt.startsWith('{') || txt.startsWith('[')) {
+      const d = JSON.parse(txt);
+      const teamACount = d.teamA ? d.teamA.length : 0;
+      const teamBCount = d.teamB ? d.teamB.length : 0;
+      log('Team Formation', r.ok, `Algorithm=${d.algorithm}, Teams=${teamACount} vs ${teamBCount}`);
+    } else {
+      log('Team Formation', false, 'Got HTML. Status: ' + r.status);
+    }
+  } catch (e) { log('Team Formation', false, e.message); }
 
   // 10. Finalize booking
   try {

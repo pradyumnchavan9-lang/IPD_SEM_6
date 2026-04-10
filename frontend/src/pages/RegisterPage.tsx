@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, Mail, Lock, Phone, ArrowRight, Check, Trophy, Building2 } from 'lucide-react';
+import { User, Mail, Lock, Phone, ArrowRight, Check, Trophy, Building2, MapPin } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
+import LocationPicker from '../components/LocationPicker';
 
 type Step = 0 | 1 | 2;
 type Role = 'user' | 'owner';
+
 
 const RegisterPage: React.FC = () => {
   const { register } = useAuth();
@@ -16,9 +18,18 @@ const RegisterPage: React.FC = () => {
   const [role, setRole] = useState<Role>('user');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ 
+    name: '', 
+    email: '', 
+    phone: '', 
+    password: '', 
+    confirmPassword: '',
+    address: '',
+    lat: null as number | null,
+    lng: null as number | null
+  });
 
-  const update = (field: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const update = (field: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((p) => ({ ...p, [field]: e.target.value }));
 
   const selectRole = (r: Role) => {
@@ -28,7 +39,7 @@ const RegisterPage: React.FC = () => {
 
   const goNext = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name || !form.email) return setError('Please fill in all fields.');
+    if (!form.name || !form.email || !form.address) return setError('Please fill in all fields (Name, Email, and Location).');
     setError('');
     setStep(2);
   };
@@ -40,7 +51,16 @@ const RegisterPage: React.FC = () => {
     setError('');
     setIsLoading(true);
     try {
-      await register({ name: form.name, email: form.email.trim(), password: form.password, phone: form.phone, role });
+      await register({ 
+        name: form.name, 
+        email: form.email.trim(), 
+        password: form.password, 
+        phone: form.phone, 
+        role,
+        address: form.address,
+        latitude: form.lat,
+        longitude: form.lng
+      });
       navigate(role === 'owner' ? '/owner' : '/');
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string; message?: string } } })?.response?.data?.error
@@ -211,6 +231,29 @@ const RegisterPage: React.FC = () => {
                 </div>
                 <Input id="reg-name" label="Full Name" placeholder="John Doe" value={form.name} onChange={update('name')} icon={<User size={18} />} required />
                 <Input id="reg-email" label="Email Address" type="email" placeholder="you@example.com" value={form.email} onChange={update('email')} icon={<Mail size={18} />} required />
+                
+                <Input id="reg-address" label="Home Address" placeholder="Bandra West, near Station..." value={form.address} onChange={update('address')} icon={<Building2 size={18} />} required />
+                
+                <div className="space-y-1.5 min-h-[300px]">
+                  <label className="text-sm font-bold text-obsidian-800 ml-1 flex items-center gap-2">
+                    <MapPin size={14} className="text-turf-600" /> Exact Neighborhood Pin
+                  </label>
+                  <LocationPicker 
+                    lat={form.lat} 
+                    lng={form.lng} 
+                    onChange={(lat, lng, addr) => {
+                      setForm(p => ({ 
+                        ...p, 
+                        lat, 
+                        lng, 
+                        address: addr || p.address 
+                      }));
+                    }}
+                  />
+                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight ml-1 leading-tight mt-1">
+                    Tip: Tap GPS Link or drag the pin to your exact building for perfect matchmaking.
+                  </p>
+                </div>
                 <Input id="reg-phone" label="Phone (optional)" type="tel" placeholder="+91 9876543210" value={form.phone} onChange={update('phone')} icon={<Phone size={18} />} />
                 {error && <p className="text-sm text-red-500 text-center">{error}</p>}
                 <Button id="reg-next" type="submit" className="w-full">Next <ArrowRight size={18} className="ml-2" /></Button>

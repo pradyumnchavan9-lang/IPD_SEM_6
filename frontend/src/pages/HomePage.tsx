@@ -16,7 +16,7 @@ const TurfCard: React.FC<{ turf: Turf; index: number; isRecommended?: boolean }>
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, delay: index * 0.08, ease: [0.16, 1, 0.3, 1] }}
       whileHover={{ y: -6, scale: 1.01 }}
-      className={`bg-white rounded-none overflow-hidden hover:shadow-none transition-all duration-300 cursor-pointer group border-4 border-black ${
+      className={`bg-white rounded-none overflow-hidden hover:shadow-none transition-all duration-300 cursor-pointer group border-4 border-black flex flex-col h-full ${
         isRecommended ? 'shadow-[8px_8px_0_0_#FFF] bg-emerald-400' : 'shadow-[8px_8px_0_0_#000]'
       }`}
     >
@@ -46,24 +46,24 @@ const TurfCard: React.FC<{ turf: Turf; index: number; isRecommended?: boolean }>
 
         <div className="absolute bottom-4 left-4">
           <span className="px-3 py-1 bg-white border-2 border-black text-black text-[10px] font-black uppercase tracking-tighter flex items-center gap-1">
-            <MapPin size={10} /> {(turf as any).city || 'Unknown City'}
+            <MapPin size={10} /> {turf.district || turf.city || 'Mumbai'}
           </span>
         </div>
       </div>
 
-      <div className={`p-5 ${isRecommended ? 'bg-emerald-400' : 'bg-white'}`}>
+      <div className={`p-5 flex-grow flex flex-col ${isRecommended ? 'bg-emerald-400' : 'bg-white'}`}>
         <h3 className="text-lg font-black text-black uppercase group-hover:text-amber-500 transition-colors line-clamp-1">
           {turf.name}
         </h3>
-        <p className="flex items-center gap-1 text-black font-bold text-sm mt-1">
-          <MapPin size={14} /> {turf.address}
+        <p className="flex items-center gap-1 text-black font-bold text-sm mt-1 uppercase">
+          <MapPin size={14} /> {turf.district || 'Mumbai'}
         </p>
         {turf.description && (
-          <p className="text-black text-xs mt-2 line-clamp-2 leading-relaxed font-bold border-t border-black pt-2 border-dashed">
+          <p className="text-black text-xs mt-2 line-clamp-2 leading-relaxed font-bold border-t border-black pt-2 border-dashed mb-4">
             {turf.description}
           </p>
         )}
-        <div className="flex items-center justify-between mt-4">
+        <div className="flex items-center justify-between mt-auto pt-2 border-t border-black/10">
           <div className="bg-white border-2 border-black px-2 py-1">
             <span className="text-x font-black text-black">
               ₹{Number(turf.price_per_hour).toFixed(0)}
@@ -107,13 +107,13 @@ const HomePage: React.FC = () => {
       else if (activeSort === 'price_high') list.sort((a: any, b: any) => Number(b.price_per_hour) - Number(a.price_per_hour));
       else if (activeSort === 'rating') list.sort(() => 0); // Placeholder for rating sort if rating exists in DB
       
-      setTurfs(list);
+      setTurfs([...list]);
     } catch {
       setError('Could not load turfs. Please try again.');
     } finally {
       setIsLoading(false);
     }
-  }, [search, activeFilter]);
+  }, [search, activeFilter, activeSort]);
 
   useEffect(() => {
     const t = setTimeout(fetchTurfs, 300);

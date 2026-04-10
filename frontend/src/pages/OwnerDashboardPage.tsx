@@ -5,6 +5,7 @@ import {
   MapPin, DollarSign, Users, Clock, CheckCircle, XCircle,
   AlertCircle, Loader2, ArrowLeft, Zap, Settings, BarChart3, ImagePlus, X, Edit3
 } from 'lucide-react';
+import LocationPicker from '../components/LocationPicker';
 import { useNavigate, Link } from 'react-router-dom';
 import { ownerApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +44,7 @@ const statusConfig: Record<string, { label: string; cls: string; icon: React.Rea
   completed: { label: 'Completed', icon: <CheckCircle size={14} />, cls: 'bg-slate-50 text-slate-500 border-slate-200' },
   checked_in: { label: 'Checked In', icon: <CheckCircle size={14} />, cls: 'bg-blue-50 text-blue-700 border-blue-200' },
 };
+
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -84,7 +86,7 @@ const TurfsTab: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [form, setForm] = useState({ name: '', address: '', pricePerHour: '', description: '', city: '' });
+  const [form, setForm] = useState({ name: '', address: '', pricePerHour: '', description: '', city: 'Mumbai', latitude: null as number | null, longitude: null as number | null });
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageBase64, setImageBase64] = useState<string | null>(null);
 
@@ -120,7 +122,9 @@ const TurfsTab: React.FC = () => {
       address: turf.address,
       pricePerHour: String(turf.price_per_hour),
       description: turf.description || '',
-      city: turf.city || '',
+      city: turf.city || 'Mumbai',
+      latitude: turf.latitude ?? null,
+      longitude: turf.longitude ?? null,
     });
     setImagePreview(turf.image_url || null);
     setShowForm(true);
@@ -142,7 +146,9 @@ const TurfsTab: React.FC = () => {
         pricePerHour: Number(form.pricePerHour),
         description: form.description,
         imageUrl: imageBase64 || undefined,
-        city: form.city,
+        city: 'Mumbai',
+        latitude: form.latitude ?? undefined,
+        longitude: form.longitude ?? undefined,
       };
 
       if (editingTurf) {
@@ -155,7 +161,7 @@ const TurfsTab: React.FC = () => {
         setSuccessMsg('Turf created successfully! 🎉');
       }
 
-      setForm({ name: '', address: '', pricePerHour: '', description: '', city: '' });
+      setForm({ name: '', address: '', pricePerHour: '', description: '', city: 'Mumbai', latitude: null, longitude: null });
       setImagePreview(null);
       setImageBase64(null);
       setShowForm(false);
@@ -183,7 +189,7 @@ const TurfsTab: React.FC = () => {
           onClick={() => { 
             if (showForm && editingTurf) {
               setEditingTurf(null);
-              setForm({ name: '', address: '', pricePerHour: '', description: '', city: '' });
+              setForm({ name: '', address: '', pricePerHour: '', description: '', city: 'Mumbai', latitude: null, longitude: null });
               setImagePreview(null);
             }
             setShowForm(!showForm); 
@@ -233,9 +239,27 @@ const TurfsTab: React.FC = () => {
               <Input id="turf-name" label="Turf Name" placeholder="Green Pitch Arena" value={form.name} onChange={update('name')} icon={<Building2 size={16} />} required />
               <Input id="turf-price" label="Price per Hour (₹)" type="number" placeholder="500" value={form.pricePerHour} onChange={update('pricePerHour')} icon={<DollarSign size={16} />} required />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input id="turf-address" label="Address" placeholder="123, Sports Complex, Mumbai" value={form.address} onChange={update('address')} icon={<MapPin size={16} />} required />
-              <Input id="turf-city" label="City" placeholder="Mumbai" value={form.city} onChange={update('city')} icon={<MapPin size={16} />} required />
+            
+            <Input id="turf-address" label="Full Address" placeholder="Near Station, Opp Bank..." value={form.address} onChange={update('address')} icon={<MapPin size={16} />} required />
+            <div className="space-y-1.5 min-h-[300px]">
+              <label className="text-sm font-bold text-obsidian-800 ml-1 flex items-center gap-2">
+                <MapPin size={14} className="text-violet-600" /> Precise Turf Location
+              </label>
+              <LocationPicker 
+                lat={form.latitude} 
+                lng={form.longitude} 
+                onChange={(lat: number, lng: number, addr?: string) => {
+                  setForm(p => ({ 
+                    ...p, 
+                    latitude: lat, 
+                    longitude: lng, 
+                    address: addr || p.address 
+                  }));
+                }}
+              />
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight ml-1 leading-tight mt-1">
+                Tip: For zero discrepancies, tap the "Capture" button while physically at the turf entrance to lock 100% accurate coordinates.
+              </p>
             </div>
 
             {/* Image Upload */}
@@ -334,10 +358,10 @@ const TurfsTab: React.FC = () => {
                   <h3 className="font-black text-obsidian-950">{turf.name}</h3>
                   <div className="flex flex-col">
                     <p className="text-slate-500 text-xs flex items-center gap-1 mt-0.5">
-                      <MapPin size={12} /> {turf.address}
+                      <MapPin size={12} /> {turf.district || turf.address}
                     </p>
                     <p className="text-violet-600 text-[10px] font-bold uppercase tracking-wider mt-0.5">
-                      📍 {turf.city || 'Unknown City'}
+                      📍 {turf.city || 'Mumbai'}
                     </p>
                   </div>
                 </div>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, LogIn, Calendar, Search, User, LogOut, Building2, Bell } from 'lucide-react';
+import { Menu, X, LogIn, Calendar, Search, User, LogOut, Building2, Bell, MessageSquare } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '../utils/cn';
 import Button from './ui/Button';
@@ -89,6 +89,12 @@ const Navbar: React.FC = () => {
                   )}
                 </Link>
               )}
+
+              {isAuthenticated && (
+                <Link to="/chats" className="p-2 hover:bg-slate-100 rounded-full transition-colors relative group">
+                  <MessageSquare className="text-slate-600 group-hover:text-turf-600" size={20} />
+                </Link>
+              )}
               
               <Link to="/profile">
                 <div className={cn(
@@ -158,6 +164,11 @@ const Navbar: React.FC = () => {
                     <Link to="/notifications" onClick={() => setIsOpen(false)} className="flex items-center gap-3 px-4 py-2 font-bold text-slate-700 hover:bg-slate-50 rounded-xl">
                       <Bell size={18} className={unreadInvites > 0 ? "text-turf-600" : ""} />
                       Notifications {unreadInvites > 0 && <span className="bg-rose-500 text-white text-[10px] px-1.5 rounded-full ml-auto">{unreadInvites}</span>}
+                    </Link>
+                  )}
+                  {isAuthenticated && (
+                    <Link to="/chats" onClick={() => setIsOpen(false)} className="flex items-center gap-3 px-4 py-2 font-bold text-slate-700 hover:bg-slate-50 rounded-xl">
+                      <MessageSquare size={18} /> Chats
                     </Link>
                   )}
                   <Link to="/profile" onClick={() => setIsOpen(false)}>

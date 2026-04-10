@@ -21,7 +21,6 @@ const ProfilePage: React.FC = () => {
   const isOwner = user?.role === 'owner';
 
   // Profile Form State
-  // Profile Form State initialized from user context
   const [profileForm, setProfileForm] = useState({
     name: user?.name || '',
     phone: user?.phone || '',
@@ -30,9 +29,11 @@ const ProfilePage: React.FC = () => {
     upi_id: user?.upi_id || '',
     bank_account_no: user?.bank_account_no || '',
     ifsc_code: user?.ifsc_code || '',
+    district: user?.district || '',
+    address: user?.address || '',
   });
 
-  // Sync form with user data when it changes (e.g. after login or update)
+  // Sync form with user data when it changes
   useEffect(() => {
     if (user) {
       setProfileForm({
@@ -43,6 +44,8 @@ const ProfilePage: React.FC = () => {
         upi_id: user.upi_id || '',
         bank_account_no: user.bank_account_no || '',
         ifsc_code: user.ifsc_code || '',
+        district: user.district || '',
+        address: user.address || '',
       });
     }
   }, [user]);
@@ -67,7 +70,10 @@ const ProfilePage: React.FC = () => {
     setError('');
     setSuccess('');
     try {
-      const { data } = await usersApi.updateProfile(profileForm);
+      const payload = {
+        ...profileForm,
+      };
+      const { data } = await usersApi.updateProfile(payload);
       updateUser(data);
       setSuccess('Profile updated successfully! ✨');
       setTimeout(() => setSuccess(''), 3000);
@@ -100,6 +106,7 @@ const ProfilePage: React.FC = () => {
       setLoading(false);
     }
   };
+
 
   const handleLogout = () => {
     logout();
@@ -135,6 +142,9 @@ const ProfilePage: React.FC = () => {
                   <span className={`flex items-center gap-1.5 px-4 py-1.5 rounded-sm text-[10px] font-black uppercase tracking-widest border-2 border-black ${isOwner ? 'bg-black text-neo-yellow' : 'bg-neo-yellow text-black'}`}>
                     <ShieldCheck size={12} /> {user?.role}
                   </span>
+                  <span className="flex items-center gap-1.5 px-4 py-1.5 rounded-sm text-[10px] font-black uppercase tracking-widest border-2 border-black bg-white text-black">
+                    SKILL {user?.skill_score || 5}
+                  </span>
                 </div>
               </div>
 
@@ -148,14 +158,14 @@ const ProfilePage: React.FC = () => {
                     <p className="text-sm font-bold text-obsidian-800 truncate">{user?.email}</p>
                   </div>
                 </div>
-                {profileForm.city && (
+                {profileForm.address && (
                   <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 text-left">
                     <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-slate-400">
                       <MapPin size={18} />
                     </div>
                     <div>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">Location</p>
-                      <p className="text-sm font-bold text-obsidian-800">{profileForm.city}</p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">Home Address</p>
+                      <p className="text-sm font-bold text-obsidian-800">{profileForm.address}</p>
                     </div>
                   </div>
                 )}
@@ -246,15 +256,7 @@ const ProfilePage: React.FC = () => {
                         className="bg-slate-50 border-transparent focus:bg-white"
                       />
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                      <Input
-                        label="City"
-                        placeholder="e.g. Mumbai, Bangalore"
-                        value={profileForm.city}
-                        onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })}
-                        icon={<MapPin size={18} />}
-                        className="bg-slate-50 border-transparent focus:bg-white"
-                      />
+                    <div className="grid grid-cols-1 gap-6">
                       <Input
                         label="Tagline (Public display)"
                         placeholder="e.g. Born to play!"
@@ -263,6 +265,22 @@ const ProfilePage: React.FC = () => {
                         icon={<Quote size={18} />}
                         className="bg-slate-50 border-transparent focus:bg-white"
                       />
+                    </div>
+
+                    <div className="pt-6 border-t-2 border-black/5 space-y-6">
+                      <h4 className="text-sm font-black uppercase tracking-widest text-black flex items-center gap-2">
+                        <MapPin size={16} /> Location Details
+                      </h4>
+                      <div className="grid grid-cols-1 gap-6">
+                        <Input
+                          label="Home Address"
+                          placeholder="Enter your full address..."
+                          value={profileForm.address}
+                          onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                          icon={<MapPin size={18} />}
+                          className="bg-slate-50 border-transparent focus:bg-white"
+                        />
+                      </div>
                     </div>
 
                     {isOwner && (

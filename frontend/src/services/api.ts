@@ -37,7 +37,7 @@ api.interceptors.response.use(
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 export const authApi = {
-  register: (data: { name: string; email: string; password: string; phone?: string; role?: string }) =>
+  register: (data: { name: string; email: string; password: string; phone?: string; role?: string; district?: string; address?: string }) =>
     api.post('/auth/register', data),
   login: (email: string, password: string) =>
     api.post('/auth/login', { email, password }),
@@ -47,7 +47,7 @@ export const authApi = {
 // ── Users ─────────────────────────────────────────────────────────────────────
 export const usersApi = {
   getProfile: () => api.get('/users/profile'),
-  updateProfile: (data: { name?: string; phone?: string; city?: string; tagline?: string }) =>
+  updateProfile: (data: { name?: string; phone?: string; city?: string; district?: string; tagline?: string; latitude?: number; longitude?: number }) =>
     api.put('/users/profile', data),
   updatePassword: (data: { currentPassword: string; newPassword: string }) =>
     api.put('/users/profile/password', data),
@@ -59,6 +59,7 @@ export const turfsApi = {
   getAll: (params?: { search?: string; category?: string; city?: string }) => 
     api.get('/turfs', { params }),
   getById: (id: string) => api.get(`/turfs/${id}`),
+  getNearby: () => api.get('/turfs/nearby'),
   getSlotsByDate: (turfId: string, date: string) =>
     api.get(`/turfs/${turfId}/slots`, { params: { date } }),
 };
@@ -76,12 +77,14 @@ export const bookingsApi = {
   sendInvite: (id: string, userId: string) => api.post(`/bookings/${id}/invite`, { userId }),
   getMyInvites: () => api.get('/bookings/user/invites'),
   respondToInvite: (inviteId: string, accept: boolean) => api.post(`/bookings/invites/${inviteId}/respond`, { accept }),
+  completeMatch: (id: string) => api.post(`/bookings/${id}/complete`),
 };
 
 // ── Ratings ───────────────────────────────────────────────────────────────────
 export const ratingsApi = {
-  submitBulk: (bookingId: string, ratings: { ratedUserId: string; rating: number }[]) =>
+  submitBulk: (bookingId: string, ratings: { ratedUserId?: string; rating: number; type: 'player' | 'turf'; review?: string }[]) =>
     api.post('/ratings/bulk', { bookingId, ratings }),
+  getTurfRatings: (turfId: string) => api.get(`/ratings/turf/${turfId}`),
 };
 
 // ── Payments ──────────────────────────────────────────────────────────────────
@@ -100,9 +103,9 @@ export const paymentsApi = {
 // ── Owner (Turf Management) ────────────────────────────────────────────────────
 export const ownerApi = {
   getMyTurfs: () => api.get('/turfs/my'),
-  createTurf: (data: { name: string; address: string; pricePerHour: number; description?: string; imageUrl?: string; city?: string }) =>
+  createTurf: (data: { name: string; address: string; pricePerHour: number; description?: string; imageUrl?: string; city?: string; latitude?: number; longitude?: number }) =>
     api.post('/turfs', data),
-  updateTurf: (id: string, data: { name?: string; address?: string; pricePerHour?: number; description?: string; imageUrl?: string; city?: string }) =>
+  updateTurf: (id: string, data: { name?: string; address?: string; pricePerHour?: number; description?: string; imageUrl?: string; city?: string; latitude?: number; longitude?: number }) =>
     api.put(`/turfs/${id}`, data),
   toggleTurfStatus: (id: string, isActive: boolean) =>
     api.patch(`/turfs/${id}/status`, { isActive }),
@@ -113,17 +116,14 @@ export const ownerApi = {
   getRevenue: () => api.get('/bookings/owner/revenue'),
 };
 
-export const matchmakingApi = {
-  predict: (bookingId: string) => api.post('/matchmaking/predict', { bookingId }),
+export const chatApi = {
+  getRooms: () => api.get('/chat/rooms'),
 };
 
-export const pollsApi = {
-  start: (data: { bookingId: string; topic: string; options: string[] }) =>
-    api.post('/polls/start', data),
-  vote: (data: { bookingId: string; topic: string; option: string }) =>
-    api.post('/polls/vote', data),
-  close: (data: { bookingId: string; topic: string }) =>
-    api.post('/polls/close', data),
+export const matchmakingApi = {
+  predict: (bookingId: string) => api.post('/matchmaking/predict', { bookingId }),
+  getFormation: (bookingId: string) => api.get(`/matchmaking/formation/${bookingId}`),
 };
+
 
 export default api;
